@@ -6792,18 +6792,6 @@ class MainWindow(QMainWindow):
     def commit_selection(self):
         """Save the pending IN/OUT as a kept (green) range."""
         sel = self.selection
-        # Say why nothing happened, rather than appearing to ignore the click.
-        # The markers deliberately survive a commit, so after adding a scene
-        # the OUT is still sitting at that scene's end - mark IN for the next
-        # scene, forget the OUT, and the span runs backwards. commit_range()
-        # refuses it; without a message the button looks broken.
-        if (sel.pending_in is not None and sel.pending_out is not None
-                and sel.pending_in > sel.pending_out
-                and len(sel._marked_since_commit) < 2):
-            self.statusBar().showMessage(
-                self.tr("Mark OUT for this scene - the OUT marker is still on "
-                        "the previous one."), 6000)
-            return
         if sel.pending_in is None or sel.pending_out is None:
             self.statusBar().showMessage(
                 self.tr("Mark IN and OUT first, then add the scene."), 4000)
@@ -6832,10 +6820,12 @@ class MainWindow(QMainWindow):
 
         A cut landing inside a kept scene splits it in two, which is what lets
         you work through a programme taking out one advert break at a time.
-        If the mark begins inside a cut you've already made, that cut is
-        replaced rather than extended - the same way re-marking a scene in
-        Scene Mode corrects it, so a cut that's a few frames out can simply be
-        re-marked instead of deleted and redone.
+
+        When the marked range overlaps a cut that is already there, the two
+        sensible outcomes differ: REPLACE applies the marked range as the cut
+        (so an overlapped cut can shrink), while EXTEND keeps the existing cut
+        and grows it to cover the marked range as well.  The user chooses; the
+        old behaviour of always replacing was too easy to trigger by accident.
         """
         sel = self.selection
 
@@ -6844,65 +6834,131 @@ class MainWindow(QMainWindow):
                 self.tr("Mark IN and OUT first, then cut."), 4000)
             return
 
-        # The same leftover-marker trap Scene Mode was given a guard for.
-        #
-        # The markers survive a cut on purpose, so a boundary that is a frame
-        # out can be nudged and re-cut.  But that leaves the OUT sitting on
-        # the cut just made: mark IN for the next one, forget the OUT, press
-        # Cut, and the span runs BACKWARDS from the old OUT to the new IN.
-        # min/max below would quietly turn that into the gap between them and
-        # cut material the user never marked.
-        #
-        # Only when a single fresh marker is involved, so marking OUT then IN
-        # deliberately still works and so does nudging - see commit_range().
-        # This was fixed for Scene Mode in 2.7.4 and NOT here, which left the
-        # trap in the mode most people use for adverts.
-        if (sel.pending_in > sel.pending_out
-                and len(sel._marked_since_commit) < 2):
-            self.statusBar().showMessage(
-                self.tr("Mark OUT for this cut - the OUT marker is still on "
-                        "the previous one."), 6000)
-            return
-
         start = min(sel.pending_in, sel.pending_out)
         end = max(sel.pending_in, sel.pending_out)
 
-        changed = False
+        if not self.frames:
+            if sel.subtract_range(start, end):
+                self._after_selection_change()
+            return
 
-        if self.frames:
-            # Decide by OVERLAP, not by where the IN marker happens to land.
-            #
-            # This used to ask only whether the new IN fell inside an existing
-            # cut.  If it did, that cut was replaced and both ends moved; if it
-            # did not, the span was subtracted instead - and subtracting can
-            # only ever REMOVE material, so it could pull a cut's start earlier
-            # but never pull its end back.
-            #
-            # A user reported the result: adjusting both ends of a cut in one
-            # operation moved the IN and left the OUT alone, and pressing Cut a
-            # second time without touching anything then fixed it - because by
-            # then the IN was inside the cut and the other path ran.  It needed
-            # all three of: both markers moved before pressing, the new IN
-            # outside the cut, and the new OUT inside it. Miss any one and it
-            # behaved, which is why it went unnoticed for so long.
-            #
-            # Scene Mode has always replaced - see the EDIT-vs-ADD rule in
-            # commit_range() - so this also makes the two modes agree: what you
-            # marked is what you get.
-            overlapping = [
-                (c_start, c_end)
-                for c_start, c_end in sel.cut_ranges(len(self.frames) - 1)
-                if min(c_end, end) >= max(c_start, start)
-            ]
-            if overlapping:
-                changed = sel.replace_cuts(overlapping, start, end)
-            else:
-                changed = sel.subtract_range(start, end)
+        last = len(self.frames) - 1
+
+        # Decide by OVERLAP, not by where the IN marker happens to land.
+        #
+        # This used to ask only whether the new IN fell inside an existing
+        # cut.  If it did, that cut was replaced and both ends moved; if it
+        # did not, the span was subtracted instead - and subtracting can
+        # only ever REMOVE material, so it could pull a cut's start earlier
+        # but never pull its end back.
+        #
+        # A user reported the result: adjusting both ends of a cut in one
+        # operation moved the IN and left the OUT alone, and pressing Cut a
+        # second time without touching anything then fixed it - because by
+        # then the IN was inside the cut and the other path ran.  It needed
+        # all three of: both markers moved before pressing, the new IN
+        # outside the cut, and the new OUT inside it. Miss any one and it
+        # behaved, which is why it went unnoticed for so long.
+        #
+        # Every overlapping cut is collected, so the replace/extend choice
+        # covers all of them in one step.
+        overlapping = [
+            (c_start, c_end)
+            for c_start, c_end in sel.cut_ranges(last)
+            if min(c_end, end) >= max(c_start, start)
+        ]
+
+        if not overlapping:
+            if sel.subtract_range(start, end):
+                self._after_selection_change()
+            return
+
+        # Marking exactly the cut that is already there changes nothing.
+        if len(overlapping) == 1 and overlapping[0] == (start, end):
+            self.statusBar().showMessage(
+                self.tr("This range is already cut."), 4000)
+            return
+
+        # If the marked range contains every cut it touches, replacing and
+        # extending produce the same cut, so only the confirmation makes
+        # sense - "extend" would be a no-op choice.  Otherwise offer both.
+        contains_all = all(
+            start <= c_start and c_end <= end
+            for c_start, c_end in overlapping
+        )
+
+        if contains_all:
+            choice = self._ask_replace_contained_cut()
         else:
-            changed = sel.subtract_range(start, end)
+            choice = self._ask_replace_or_extend_cut()
 
-        if changed:
-            self._after_selection_change()
+        if choice == "replace":
+            if sel.replace_cuts(overlapping, start, end):
+                self._after_selection_change()
+        elif choice == "extend":
+            if sel.subtract_range(start, end):
+                self._after_selection_change()
+            else:
+                # The marked range sits entirely inside the existing cut, so
+                # extending it really means leaving the cut as it is.
+                self.statusBar().showMessage(
+                    self.tr("This range is already cut."), 4000)
+
+    def _ask_replace_contained_cut(self):
+        """Confirm replacing a cut the marked range completely contains.
+
+        Replace and extend are the same operation here, so "extend" is not a
+        meaningful option.  The question is a safety check: the old cut is
+        absorbed into the new one.
+        """
+        box = QMessageBox(self)
+        box.setWindowTitle(self.tr("Overlapping cut"))
+        box.setIcon(QMessageBox.Question)
+        box.setText(
+            self.tr(
+                "The marked range contains material that is already cut. "
+                "Replace the existing cut with the marked range?"
+            )
+        )
+
+        replace_btn = box.addButton(
+            self.tr("Replace"), QMessageBox.AcceptRole
+        )
+        box.addButton(self.tr("Cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(replace_btn)
+        box.exec()
+
+        return "replace" if box.clickedButton() is replace_btn else "cancel"
+
+    def _ask_replace_or_extend_cut(self):
+        """Ask whether the marked range replaces or extends existing cuts."""
+        box = QMessageBox(self)
+        box.setWindowTitle(self.tr("Overlapping cut"))
+        box.setIcon(QMessageBox.Question)
+        box.setText(
+            self.tr(
+                "The marked range overlaps an existing cut. "
+                "Replace the cut with the marked range, or extend it?"
+            )
+        )
+
+        replace_btn = box.addButton(
+            self.tr("Replace"), QMessageBox.AcceptRole
+        )
+        extend_btn = box.addButton(
+            self.tr("Extend"), QMessageBox.ActionRole
+        )
+        box.addButton(self.tr("Cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(replace_btn)
+        box.exec()
+
+        clicked = box.clickedButton()
+
+        if clicked is replace_btn:
+            return "replace"
+        if clicked is extend_btn:
+            return "extend"
+        return "cancel"
 
     def trim_unselected(self):
         """Keep only the marked IN/OUT, cutting everything outside it.
@@ -7096,14 +7152,33 @@ class MainWindow(QMainWindow):
 
     def mark_in(self):
 
-        # Whether this becomes a new scene or replaces/edits an existing one is
-        # decided at commit time by whether the IN..OUT span overlaps an
-        # existing scene (see SelectionManager.commit_range), so we just record
-        # the IN point here.
-        self.selection.set_in(
-            self.current_frame
+        # The predecessor this app follows never left a single marker: the
+        # first mark paired itself with the far edge, and a mark that crossed
+        # the other one replaced it.  SelectionManager.mark_in() owns that
+        # rule; here we only pass the current frame and the last frame.
+        if not self.frames:
+            return
+
+        self.selection.mark_in(
+            self.current_frame,
+            len(self.frames) - 1,
         )
 
+        self._after_marker_change()
+
+    def mark_out(self):
+
+        if not self.frames:
+            return
+
+        self.selection.mark_out(
+            self.current_frame,
+        )
+
+        self._after_marker_change()
+
+    def _after_marker_change(self):
+        """Refresh everything that shows the IN/OUT markers."""
         self.update_timecode()
 
         self.scene_bar.update()
@@ -7115,22 +7190,6 @@ class MainWindow(QMainWindow):
         # The Info panel's Selection row reads the markers, so it has to be
         # told about a mark - without this it sat empty until a scene was
         # added and clicked.
-        self.info_panel.update_info()
-
-    def mark_out(self):
-
-        self.selection.set_out(
-            self.current_frame
-        )
-
-        self.update_timecode()
-
-        self.scene_bar.update()
-
-        self.transport_panel.update_transport()
-
-        self.transport_controls.update_buttons()
-
         self.info_panel.update_info()
 
     def draw_thumbnails(self):

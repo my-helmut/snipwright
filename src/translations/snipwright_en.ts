@@ -3999,6 +3999,36 @@ Correct it, or copy your settings across from it, then restart.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../main.py" line="6818"/>
+        <source>This range is already cut.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6905"/>
+        <source>Overlapping cut</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6915"/>
+        <source>The marked range contains material that is already cut. Replace the existing cut with the marked range?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6925"/>
+        <source>Replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6940"/>
+        <source>The marked range overlaps an existing cut. Replace the cut with the marked range, or extend it?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6950"/>
+        <source>Extend</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../main.py" line="6846"/>
         <source>Mark OUT for this cut - the OUT marker is still on the previous one.</source>
         <translation type="unfinished"></translation>

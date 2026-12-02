@@ -3976,6 +3976,36 @@ Ihre Szenenmarker wurden übernommen, aber die Reparatur kann sie leicht verschi
         <translation>Zuerst IN und OUT markieren, dann schneiden.</translation>
     </message>
     <message>
+        <location filename="../main.py" line="6818"/>
+        <source>This range is already cut.</source>
+        <translation>Dieser Bereich ist bereits geschnitten.</translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6905"/>
+        <source>Overlapping cut</source>
+        <translation>Überschneidung mit einem Schnitt</translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6915"/>
+        <source>The marked range contains material that is already cut. Replace the existing cut with the marked range?</source>
+        <translation>Der markierte Bereich umschließt bereits geschnittenes Material. Den bestehenden Schnitt durch den markierten Bereich ersetzen?</translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6925"/>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6940"/>
+        <source>The marked range overlaps an existing cut. Replace the cut with the marked range, or extend it?</source>
+        <translation>Der markierte Bereich überschneidet einen bestehenden Schnitt. Den Schnitt durch den markierten Bereich ersetzen oder erweitern?</translation>
+    </message>
+    <message>
+        <location filename="../main.py" line="6950"/>
+        <source>Extend</source>
+        <translation>Erweitern</translation>
+    </message>
+    <message>
         <location filename="../main.py" line="6899"/>
         <source>Mark IN and OUT first, then trim.</source>
         <translation>Zuerst IN und OUT markieren, dann zuschneiden.</translation>

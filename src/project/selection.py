@@ -81,6 +81,36 @@ class SelectionManager:
         self.pending_out = frame
         self._marked_since_commit.add("out")
 
+    def mark_in(
+            self,
+            frame,
+            last_frame,
+    ):
+        """Place IN, pairing it with the recording edge.
+
+        The predecessor this app follows never left a lone marker: the first
+        mark put its counterpart on the far edge, so a range was ready to cut
+        at once.  Placing IN at or after the current OUT means that OUT is the
+        stale one; it is replaced with a fresh one on the last frame, which
+        keeps the span valid instead of running backwards.
+        """
+        if self.pending_out is None or frame >= self.pending_out:
+            self.set_in(frame)
+            self.set_out(last_frame)
+        else:
+            self.set_in(frame)
+
+    def mark_out(
+            self,
+            frame,
+    ):
+        """Place OUT, pairing it with the recording edge (mirror of IN)."""
+        if self.pending_in is None or frame <= self.pending_in:
+            self.set_out(frame)
+            self.set_in(0)
+        else:
+            self.set_out(frame)
+
     def commit_range(self):
 
         if (
@@ -90,20 +120,16 @@ class SelectionManager:
         ):
             return False
 
-        # Refuse a span that runs BACKWARDS from a leftover marker.
+        # Refuse a span that runs BACKWARDS.  mark_in()/mark_out() keep the
+        # pending span valid, so this is a safety net for markers loaded or
+        # restored by other paths.  It used to matter for the UI too: after a
+        # commit the OUT stayed on the scene's end, marking IN for the next
+        # scene and pressing Add produced a backwards span, and min/max
+        # quietly turned it into the gap between the two - which overlapped
+        # and REPLACED neighbouring scenes (a user lost two scenes this way).
         #
-        # The markers survive a commit on purpose (see finish_edit), so after
-        # adding a scene the OUT still sits at that scene's end.  Mark IN for
-        # the next scene, forget the OUT, press Add - and IN is now AFTER OUT.
-        # min/max quietly turned that into the span between the two, which
-        # then overlapped the neighbouring scenes and REPLACED them: a user
-        # reported losing two scenes this way, having marked one point.
-        #
-        # Only when a single fresh marker is involved.  Marking OUT and then
-        # IN deliberately is still fine - both are fresh, so the user means
-        # that span and min/max is doing what they asked.  And the nudge case
-        # the markers exist for is untouched, because nudging IN back a frame
-        # keeps it BEFORE the OUT.
+        # Only when a single fresh marker is involved: a deliberate OUT-then-IN
+        # pair is still fine, and so is nudging IN back a frame.
         if (
             self.pending_in > self.pending_out
             and len(self._marked_since_commit) < 2

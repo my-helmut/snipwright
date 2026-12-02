@@ -302,6 +302,12 @@ two, so you can work through a recording removing one break at a time. To top an
 recording in a single action, mark the programme itself and press
 <strong>Trim Unselected</strong> (<kbd>Ctrl+T</kbd>), which cuts away everything outside
 the marked section.</p>
+<p>The markers pair themselves: the first mark puts the other one on the far end of the
+recording, so a range is ready to cut at once. Moving a marker past the other drops the
+stale one and pairs it with the far end again. If the marked range overlaps a cut you have
+already made, Snipwright asks whether to <strong>Replace</strong> that cut with the marked
+range or <strong>Extend</strong> it; choosing Cancel leaves everything as it was. When the
+marked range completely contains the old cut, only the Replace confirmation is offered.</p>
 <p>The list on the right shows the cuts you have made. Selecting a row and removing it puts
 that part of the programme back. <strong>Clear All Scenes</strong> (<kbd>Shift+Insert</kbd>)
 removes every cut and restores the whole recording.</p>
@@ -320,6 +326,9 @@ when you next place it. So if you notice a boundary is a frame or two out immedi
 adding, nudge that one marker and press <strong>Add Selection</strong> again &mdash; the scene
 you just made is adjusted rather than a second one added. The same applies to
 <strong>Cut Selection</strong> in Cut Mode.</p>
+<p>Mark In and Mark Out pair themselves in Scene Mode too, just as they do in Cut Mode: the
+first mark is placed together with the far edge. The replace/extend question is specific to
+Cut Selection; Add Selection continues to replace an overlapping scene as described above.</p>
 <p>Selecting a row in the list beside the video &mdash; by clicking it or with the
 <kbd>Up</kbd>/<kbd>Down</kbd> keys &mdash; loads it into the In and Out markers and takes
 the playhead to its start, which is the quickest way to correct one you have already made:
